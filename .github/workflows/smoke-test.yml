@@ -1,0 +1,44 @@
+name: Smoke Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile check
+        run: python3 -m py_compile update_home_ip.py
+
+      - name: Smoke test local mode (8.8.8.8)
+        run: |
+          echo "8.8.8.8" > /tmp/test_ips.txt
+          output=$(python3 update_home_ip.py --mode local --ip-file /tmp/test_ips.txt)
+          echo "$output"
+          echo "$output" | grep -q "8.8.8.8:"
+
+      - name: Smoke test alert mode (invalid API key)
+        run: |
+          set +e
+          output=$(SHODAN_API_KEY="invalid_test_key" python3 update_home_ip.py --mode alert 2>&1)
+          status=$?
+          set -e
+          echo "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "Expected alert mode to fail with an invalid API key."
+            exit 1
+          fi
+          echo "$output" | grep -Eqi "invalid api key|access denied|unauthorized|APIError"
